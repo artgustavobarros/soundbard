@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Clapperboard, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { Clapperboard, Pencil, Play, Plus, Save, Trash2 } from "lucide-react";
 import { useCallback } from "react";
 import type { Scene } from "../lib/model";
 import type { WorkspaceState } from "./application";
@@ -39,7 +39,7 @@ export function SceneTile({
 }
 
 export function ScenePanel({ state }: { state: WorkspaceState }) {
-  const { library, openScene } = state;
+  const { activeScene, busy, library, openScene, saveMix } = state;
   const create = useCallback(() => openScene(), [openScene]);
   return (
     <section className="pb-6">
@@ -50,6 +50,18 @@ export function ScenePanel({ state }: { state: WorkspaceState }) {
           </h2>
           <p>Alterne ambiências completas em um clique durante a narrativa.</p>
         </div>
+        <Button
+          disabled={!activeScene || Boolean(busy)}
+          onClick={saveMix}
+          title={
+            activeScene
+              ? `Guardar os volumes atuais em “${activeScene.name}”`
+              : "Ative uma cena para salvar os volumes"
+          }
+          variant="outline"
+        >
+          <Save /> Salvar cena
+        </Button>
       </div>
       <div className="flex flex-wrap gap-3">
         {library.scenes.map((scene) => (
