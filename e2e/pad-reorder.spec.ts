@@ -230,7 +230,9 @@ test("origem e destino mostram contornos pontilhados que somem ao cancelar", asy
     targetBox.y + targetBox.height * 0.55,
     { steps: 5 }
   );
-  await expect(target).toHaveCSS("grid-column-start", "2");
+  const targetMarkerBox = await target.boundingBox();
+  expect(targetMarkerBox?.x).toBeCloseTo(targetBox.x, 0);
+  expect(targetMarkerBox?.y).toBeCloseTo(targetBox.y, 0);
   await page.screenshot({ path: ".qa/pad-drag-slots.png" });
   await page.keyboard.press("Escape");
   await page.mouse.up();
@@ -299,7 +301,7 @@ test("reordenar com filtro preserva a posição dos pads ocultos", async ({
   const source = page.getByRole("button", { exact: true, name: "Mover Chuva" });
   await source.focus();
   await source.press("Space");
-  await source.press("ArrowDown");
+  await source.press("ArrowRight");
   await expect(page.locator('[data-pad-drop-slot="target"]')).toBeVisible();
   await source.press("Space");
   await expect.poll(() => names(page)).toEqual(["Mover Rio", "Mover Chuva"]);
@@ -380,7 +382,7 @@ test("a alça reorganiza pads pelo teclado e respeita movimento reduzido", async
   await expect(
     page.locator("[data-ceramic-pad-grid] [data-ceramic-module]").last()
   ).toHaveCSS("transition-duration", "0s");
-  await source.press("ArrowDown");
+  await source.press("ArrowRight");
   await expect(page.locator('[data-pad-drop-slot="target"]')).toBeVisible();
   await source.press("Space");
   await expect

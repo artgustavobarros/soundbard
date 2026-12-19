@@ -52,6 +52,8 @@ A página principal usa a direção **Cerâmica**, escolhida na variante A de ha
 
 O cabeçalho contém um hamburger à esquerda que abre um Sheet shadcn/ui com as ações e um botão “+” à direita para importar novos áudios. **Cenas** abre os conjuntos de cenas, **Efeitos** inclui Ambiente e **Personalizado** reúne grupos de pads salvos na biblioteca central. **Biblioteca** abre a organização dos arquivos, playlists, cenas e backup. **Voltar à mesa** fecha essa área sem interromper a reprodução.
 
+Em **Todos os pads**, selecionar Música, Ambiente ou Efeitos revela as tags usadas pelos pads daquele tipo, quando existirem. Uma tag refina o filtro; **Todas** limpa esse refinamento. Trocar de tipo limpa a tag selecionada. Pads de playlists participam de Música e usam as tags de suas faixas.
+
 A rota `/previa` mantém a demonstração histórica, com dados fictícios e sem áudio. A mesa funcional fica em **http://localhost:3000/**.
 
 Três estudos de layout dos pads podem ser comparados sem alterar a mesa: [A — Nome central](http://localhost:3000/previa?estudo=pads&variant=A), [B — Ícone e acionamento](http://localhost:3000/previa?estudo=pads&variant=B) e [C — Canal e transporte](http://localhost:3000/previa?estudo=pads&variant=C). São demonstrações sem áudio, com estados em memória; as setas do seletor alternam as opções.

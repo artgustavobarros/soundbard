@@ -3,6 +3,9 @@
 @import "@fontsource-variable/dm-sans";
 @import "@fontsource-variable/roboto";
 
+/* Telas baixas (celular deitado): a grade de pads dimensiona pela altura. */
+@custom-variant short (@media (max-height: 500px));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
