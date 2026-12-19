@@ -46,6 +46,7 @@ export interface PreviewPad {
   name: string;
   playlistData?: { name: string; tracks: string[] };
   playlistId?: string;
+  tags?: string[];
 }
 export interface Playback {
   hits: number;

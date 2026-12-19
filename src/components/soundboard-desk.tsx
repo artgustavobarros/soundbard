@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { Library } from "../lib/model";
 import { orderPads, reorderVisiblePads } from "../lib/pad-order";
 import type { PreviewPadGroup } from "../lib/preview-pad-groups";
+import { normalizeTags } from "../lib/tags";
 import type { WorkspaceState } from "./application";
 import { CeramicPadBoard } from "./ceramic-pad-board";
 import { CreatePadGroupDialog } from "./create-pad-group-dialog";
@@ -22,7 +23,7 @@ const effectTitles: Record<string, string> = {
 };
 
 function libraryPads(library: Library): PreviewPad[] {
-  const names = new Map(library.sounds.map((sound) => [sound.id, sound.name]));
+  const sounds = new Map(library.sounds.map((sound) => [sound.id, sound]));
   return [
     ...library.playlists.map(
       (playlist): PreviewPad => ({
@@ -32,10 +33,13 @@ function libraryPads(library: Library): PreviewPad[] {
         playlistData: {
           name: playlist.name,
           tracks: playlist.soundIds.map(
-            (id) => names.get(id) ?? "Áudio indisponível"
+            (id) => sounds.get(id)?.name ?? "Áudio indisponível"
           ),
         },
         playlistId: playlist.id,
+        tags: normalizeTags(
+          playlist.soundIds.flatMap((id) => sounds.get(id)?.tags ?? [])
+        ),
       })
     ),
     ...library.sounds.map(
@@ -44,6 +48,7 @@ function libraryPads(library: Library): PreviewPad[] {
         kind: sound.kind,
         loop: sound.loop,
         name: sound.name,
+        tags: sound.tags,
       })
     ),
   ];

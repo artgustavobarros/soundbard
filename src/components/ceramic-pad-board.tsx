@@ -31,6 +31,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { orderPads, reorderVisiblePads } from "../lib/pad-order";
+import { normalizeTags, tagKey } from "../lib/tags";
 import {
   LoopToggle,
   SculptedPad,
@@ -53,41 +54,44 @@ interface BoardProps {
   title: string;
 }
 
-type KindFilter = "all" | "music" | "ambience" | "effect";
+type PadFilter = "all" | "music" | "ambience" | "effect" | "playing" | "loop";
 
-const filterChips: Array<{ id: KindFilter; label: string }> = [
+const filterChips: Array<{ id: PadFilter; label: string }> = [
   { id: "all", label: "Todos" },
   { id: "music", label: "Música" },
   { id: "ambience", label: "Ambiente" },
   { id: "effect", label: "Efeitos" },
+  { id: "playing", label: "Tocando" },
+  { id: "loop", label: "Em loop" },
 ];
 
-function FilterChip({
+function FilterChip<T extends string>({
   id,
   label,
   active,
   onSelect,
 }: {
-  id: KindFilter;
+  id: T;
   label: string;
   active: boolean;
-  onSelect: (id: KindFilter) => void;
+  onSelect: (id: T) => void;
 }) {
   const click = useCallback(() => onSelect(id), [id, onSelect]);
   return (
     <Button
       aria-pressed={active}
       className={cn(
-        "relative h-7 min-w-[44px] rounded-full px-3 text-xs font-medium shadow-none before:absolute before:inset-x-0 before:top-1/2 before:h-[44px] before:-translate-y-1/2",
+        "relative h-7 max-w-full min-w-[44px] rounded-full px-3 text-xs font-medium shadow-none before:absolute before:inset-x-0 before:top-1/2 before:h-[44px] before:-translate-y-1/2",
         active
           ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
           : "border-border text-muted-foreground hover:text-foreground hover:border-primary/40 bg-(--surface-raised)"
       )}
       onClick={click}
       size="sm"
+      title={label}
       variant={active ? "default" : "outline"}
     >
-      {label}
+      <span className="truncate">{label}</span>
     </Button>
   );
 }
@@ -165,7 +169,7 @@ function CeramicModule({
     <div
       aria-hidden={lifted || undefined}
       className={cn(
-        "relative mx-auto grid w-full max-w-[calc(var(--ceramic-pad-size)+56px)] min-w-0 grid-cols-[minmax(0,1fr)_44px] content-start gap-x-3 gap-y-2 rounded-2xl border p-2 select-none [transition:var(--ceramic-sort-transition)] motion-reduce:transition-none",
+        "short:w-auto short:max-w-none short:shrink-0 short:grid-cols-[auto_44px_88px] short:gap-x-2 relative grid w-full max-w-[200px] min-w-0 grid-cols-[minmax(0,1fr)_44px] content-start gap-x-3 gap-y-2 rounded-2xl border p-2 select-none [transition:var(--ceramic-sort-transition)] motion-reduce:transition-none",
         lifted
           ? "border-primary ring-primary/20 transform-[rotate(2.5deg)_scale(1.03)] bg-(--surface-raised) shadow-2xl ring-2 motion-reduce:transform-none"
           : "hover:border-primary/30 border-transparent",
@@ -178,22 +182,22 @@ function CeramicModule({
       style={dragStyle}
     >
       <SculptedPad
-        className="max-w-(--ceramic-pad-size)"
+        className="short:h-[calc(100cqh-16px)] short:w-auto"
         onTrigger={onTrigger}
         selected={selected}
         sound={sound}
         subtitle={detail}
       />
-      <div className="shrink-0">
+      <div className="min-h-0 shrink-0">
         <VerticalFader
-          className="h-(--ceramic-pad-size)"
+          className="h-full"
           onVolume={onVolume}
           onVolumeCommit={onVolumeCommit}
           sound={sound}
         />
       </div>
-      <div className="col-span-2 min-w-0">
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-1">
+      <div className="short:col-span-1 col-span-2 min-w-0">
+        <div className="short:h-full short:content-center short:gap-x-0 flex min-h-11 flex-wrap items-center justify-between gap-1">
           <div>
             {pad.kind === "playlist" ? (
               <span className="text-muted-foreground text-[11px]">
@@ -236,28 +240,14 @@ function CeramicModule({
   );
 }
 
-export function CeramicPadBoard({
-  pads,
-  playback,
-  selected,
-  title,
-  onReorder,
-  ...controls
-}: BoardProps) {
-  const host = useRef<HTMLDivElement>(null);
-  const keyboardDrop = useRef<string | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
-  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  const [slotHeight, setSlotHeight] = useState(0);
-  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  const isAllPads = title === "Todos os pads";
-  const displayedPads = useMemo(
-    () => (pendingOrder ? orderPads(pads, pendingOrder) : pads),
-    [pads, pendingOrder]
-  );
-
-  const filteredPads = useMemo(() => {
+function usePadFilters(
+  displayedPads: PreviewPad[],
+  isAllPads: boolean,
+  playback: Record<string, Playback>
+) {
+  const [kindFilter, setKindFilter] = useState<PadFilter>("all");
+  const [tagFilter, setTagFilter] = useState("");
+  const kindPads = useMemo(() => {
     if (!isAllPads || kindFilter === "all") {
       return displayedPads;
     }
@@ -272,8 +262,86 @@ export function CeramicPadBoard({
     if (kindFilter === "effect") {
       return displayedPads.filter((pad) => pad.kind === "effect");
     }
+    if (kindFilter === "playing") {
+      return displayedPads.filter(
+        (pad) => playback[pad.id]?.status === "playing"
+      );
+    }
+    if (kindFilter === "loop") {
+      return displayedPads.filter((pad) => pad.loop);
+    }
     return displayedPads;
-  }, [isAllPads, kindFilter, displayedPads]);
+  }, [isAllPads, kindFilter, displayedPads, playback]);
+  const tags = useMemo(
+    () =>
+      isAllPads && kindFilter !== "all"
+        ? normalizeTags(kindPads.flatMap((pad) => pad.tags ?? [])).sort(
+            (a, b) => a.localeCompare(b, "pt-BR")
+          )
+        : [],
+    [isAllPads, kindFilter, kindPads]
+  );
+  const activeTag = tags.some((tag) => tagKey(tag) === tagFilter)
+    ? tagFilter
+    : "";
+  const filteredPads = useMemo(
+    () =>
+      activeTag
+        ? kindPads.filter((pad) =>
+            pad.tags?.some((tag) => tagKey(tag) === activeTag)
+          )
+        : kindPads,
+    [activeTag, kindPads]
+  );
+  const selectFilter = useCallback((id: PadFilter) => {
+    setKindFilter((current) => (current === id ? "all" : id));
+    setTagFilter("");
+  }, []);
+  const selectTag = useCallback((id: string) => {
+    setTagFilter((current) => (current === id ? "" : id));
+  }, []);
+  return { activeTag, filteredPads, kindFilter, selectFilter, selectTag, tags };
+}
+
+function dropSlotStyle(
+  rect: Pick<DOMRect, "height" | "left" | "top" | "width">,
+  host: HTMLDivElement | null
+): CSSProperties | undefined {
+  if (!host) {
+    return;
+  }
+  const bounds = host.getBoundingClientRect();
+  return {
+    height: rect.height,
+    left: rect.left - bounds.left + host.scrollLeft,
+    top: rect.top - bounds.top + host.scrollTop,
+    width: rect.width,
+  };
+}
+
+export function CeramicPadBoard({
+  pads,
+  playback,
+  selected,
+  title,
+  onReorder,
+  ...controls
+}: BoardProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const keyboardDrop = useRef<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+  const [slots, setSlots] = useState<{
+    origin?: CSSProperties;
+    target?: CSSProperties;
+  }>({});
+  const isAllPads = title === "Todos os pads";
+  const displayedPads = useMemo(
+    () => (pendingOrder ? orderPads(pads, pendingOrder) : pads),
+    [pads, pendingOrder]
+  );
+  const { activeTag, filteredPads, kindFilter, selectFilter, selectTag, tags } =
+    usePadFilters(displayedPads, isAllPads, playback);
   const activePad = filteredPads.find((pad) => pad.id === activeId);
 
   const sensors = useSensors(
@@ -285,19 +353,21 @@ export function CeramicPadBoard({
   );
   const startDrag = useCallback(({ active }: DragStartEvent) => {
     setActiveId(String(active.id));
-    setOverId(String(active.id));
-    setSlotHeight(
-      host.current?.querySelector<HTMLElement>(
-        `[data-ceramic-module="${active.id}"]`
-      )?.offsetHeight ?? 0
-    );
+    const rect = host.current
+      ?.querySelector<HTMLElement>(`[data-ceramic-module="${active.id}"]`)
+      ?.getBoundingClientRect();
+    setSlots({ origin: rect ? dropSlotStyle(rect, host.current) : undefined });
   }, []);
-  const moveDrag = useCallback(({ over }: DragOverEvent) => {
-    setOverId(over ? String(over.id) : null);
+  const moveDrag = useCallback(({ active, over }: DragOverEvent) => {
+    const target =
+      over && over.id !== active.id
+        ? dropSlotStyle(over.rect, host.current)
+        : undefined;
+    setSlots((current) => ({ ...current, target }));
   }, []);
   const cancelDrag = useCallback(() => {
     setActiveId(null);
-    setOverId(null);
+    setSlots({});
   }, []);
   const reorder = useCallback(
     async ({ active, over, activatorEvent }: DragEndEvent) => {
@@ -356,57 +426,6 @@ export function CeramicPadBoard({
     keyboardDrop.current = null;
   }, [filteredPads, controls.reorderDisabled]);
 
-  const [layout, setLayout] = useState({ columns: 4, padSize: 164, rows: 1 });
-  useLayoutEffect(() => {
-    const element = host.current;
-    if (!element) {
-      return;
-    }
-    const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
-      const maxColumns = Math.max(2, Math.floor(width / 210));
-      let next = { columns: maxColumns, padSize: 128, rows: 1 };
-      for (const rows of [2, 1]) {
-        const columns = Math.max(
-          1,
-          Math.min(maxColumns, Math.ceil(filteredPads.length / rows))
-        );
-        const cellSize = (width - 24 * (columns - 1)) / columns;
-        const controlsHeight = cellSize < 172 ? 102 : 58;
-        const heightLimit =
-          (height - 8 - (rows - 1) * 28) / rows - controlsHeight;
-        const padSize = Math.min(176, cellSize - 56, heightLimit);
-        if (rows === 1 || padSize >= 88) {
-          next = { columns, padSize: Math.max(44, padSize), rows };
-          break;
-        }
-      }
-      setLayout((previous) =>
-        previous.columns === next.columns &&
-        previous.padSize === next.padSize &&
-        previous.rows === next.rows
-          ? previous
-          : next
-      );
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, [filteredPads.length]);
-
-  const style: CSSProperties & {
-    "--ceramic-column": string;
-    "--ceramic-pad-size": string;
-  } = {
-    "--ceramic-column": `calc((100% - ${(layout.columns - 1) * 24}px) / ${layout.columns})`,
-    "--ceramic-pad-size": `${layout.padSize}px`,
-  };
-
-  const selectFilter = useCallback((id: KindFilter) => {
-    setKindFilter((current) => (current === id ? "all" : id));
-  }, []);
-
   return (
     <section
       aria-label={`Pads de ${title}`}
@@ -435,10 +454,30 @@ export function CeramicPadBoard({
             </fieldset>
           )}
         </div>
-        <p className="text-muted-foreground shrink-0 text-[11px]">
+        <p className="text-muted-foreground short:hidden shrink-0 text-[11px]">
           {filteredPads.length} {filteredPads.length === 1 ? "pad" : "pads"}
         </p>
       </div>
+      {tags.length > 0 && (
+        <fieldset className="m-0 flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-[20px] border-0 px-0 py-2">
+          <legend className="sr-only">Filtrar por tag</legend>
+          <FilterChip
+            active={!activeTag}
+            id=""
+            label="Todas"
+            onSelect={selectTag}
+          />
+          {tags.map((tag) => (
+            <FilterChip
+              active={activeTag === tagKey(tag)}
+              id={tagKey(tag)}
+              key={tagKey(tag)}
+              label={tag}
+              onSelect={selectTag}
+            />
+          ))}
+        </fieldset>
+      )}
       <DndContext
         accessibility={{
           screenReaderInstructions: {
@@ -458,16 +497,15 @@ export function CeramicPadBoard({
           strategy={rectSortingStrategy}
         >
           <div
-            className="relative grid min-h-0 flex-1 content-start gap-x-6 gap-y-7 overflow-x-auto overflow-y-hidden py-2"
+            className="short:flex short:flex-wrap short:py-1 short:gap-x-3 short:[container-type:size] relative grid min-h-0 flex-1 grid-cols-2 content-start justify-start gap-x-6 gap-y-7 overflow-x-hidden overflow-y-auto py-2 sm:grid-cols-[repeat(auto-fill,200px)] lg:grid-cols-[repeat(4,200px)] lg:landscape:any-pointer-coarse:grid-cols-[repeat(5,minmax(0,200px))]"
             data-ceramic-pad-grid
             ref={host}
-            style={{
-              ...style,
-              gridAutoColumns: "var(--ceramic-column)",
-              gridAutoFlow: "column",
-              gridTemplateRows: `repeat(${layout.rows}, max-content)`,
-            }}
           >
+            {filteredPads.length === 0 && pads.length > 0 && (
+              <p className="text-muted-foreground col-span-full text-sm">
+                Nenhum pad corresponde a este filtro.
+              </p>
+            )}
             {filteredPads.map((pad) => (
               <SortableCeramicModule
                 {...controls}
@@ -481,31 +519,22 @@ export function CeramicPadBoard({
               />
             ))}
             {activeId !== null &&
-              (["origin", "target"] as const).map((slot) => {
-                const id = slot === "origin" ? activeId : overId;
-                const index = filteredPads.findIndex((pad) => pad.id === id);
-                if (index < 0 || (slot === "target" && id === activeId)) {
-                  return null;
-                }
-                return (
+              (["origin", "target"] as const).map((slot) =>
+                slots[slot] ? (
                   <div
                     aria-hidden="true"
                     className={cn(
-                      "pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto w-full max-w-[calc(var(--ceramic-pad-size)+56px)] rounded-2xl border-2 border-dashed",
+                      "pointer-events-none absolute z-10 rounded-2xl border-2 border-dashed",
                       slot === "origin"
                         ? "border-muted-foreground/50"
                         : "border-primary bg-primary/5"
                     )}
                     data-pad-drop-slot={slot}
                     key={slot}
-                    style={{
-                      gridColumn: `${Math.floor(index / layout.rows) + 1} / ${Math.floor(index / layout.rows) + 2}`,
-                      gridRow: `${(index % layout.rows) + 1} / ${(index % layout.rows) + 2}`,
-                      height: slotHeight,
-                    }}
+                    style={slots[slot]}
                   />
-                );
-              })}
+                ) : null
+              )}
           </div>
         </SortableContext>
         {typeof document !== "undefined" &&
@@ -513,11 +542,10 @@ export function CeramicPadBoard({
             <DragOverlay
               className="pointer-events-none"
               dropAnimation={null}
-              style={style}
               transition="none"
             >
               {activePad && (
-                <div>
+                <div className="short:size-full short:[container-type:size]">
                   <CeramicModule
                     {...controls}
                     lifted
