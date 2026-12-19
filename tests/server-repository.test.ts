@@ -196,7 +196,7 @@ describe("biblioteca autoritativa no servidor", () => {
     expect(await uploaded.text()).toBe("Chuva");
   });
 
-  it.each([409, 503])(
+  it.each([409, 502, 503])(
     "não altera o cache nem informa sucesso após erro HTTP %s",
     async (status) => {
       request.mockResolvedValueOnce(

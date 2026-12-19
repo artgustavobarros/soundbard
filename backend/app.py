@@ -138,6 +138,8 @@ def create_app(
         response.headers["Cache-Control"] = (
             "no-store" if is_api or path == "/entrar" else "no-cache"
         )
+        # O service worker usa esta marca para não sequestrar outro app na mesma origem.
+        response.headers["X-Soundbard"] = "1"
         return response
 
     @application.post("/api/login", status_code=204)

@@ -93,9 +93,16 @@ export class ServerRepository {
         "A biblioteca mudou em outro aparelho. Recarregue a página antes de continuar."
       );
     }
-    if (response.status === 503) {
+    if (response.status >= 500) {
+      // 502/504 do proxy ou erro do banco: trata como offline e usa o cache local.
       this.connection = "offline";
       throw unavailable();
+    }
+    if (response.status === 401) {
+      if (typeof location !== "undefined") {
+        location.assign("/entrar");
+      }
+      throw new ServerError(401, "Sua sessão expirou. Entre novamente.");
     }
     if (!response.ok) {
       throw new ServerError(

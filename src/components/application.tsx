@@ -190,7 +190,17 @@ function useWorkspaceState({ system, notify }: WorkspaceProps) {
     );
   }, [library.sounds, search, kind]);
   useEffect(() => {
-    if (import.meta.env.DEV || !("serviceWorker" in navigator)) {
+    if (!("serviceWorker" in navigator)) {
+      return;
+    }
+    if (import.meta.env.DEV) {
+      // Remove um service worker de um build anterior nesta origem.
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) =>
+          Promise.all(registrations.map((item) => item.unregister()))
+        )
+        .catch(() => undefined);
       return;
     }
     let active = true;
