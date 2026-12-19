@@ -2,7 +2,7 @@
 
 Mesa de som local para campanhas de RPG. Importe seus áudios, prepare playlists e cenas, combine ambientes e dispare efeitos durante a sessão.
 
-Interface em português, feita com TanStack Start, TypeScript e shadcn/ui. Uma biblioteca central guarda a organização no PostgreSQL e os arquivos de áudio no servidor. O navegador mantém um cache e reproduz com Web Audio API. A execução continua local, sem contas ou hospedagem configurada.
+Interface em português, feita com TanStack Start, TypeScript e shadcn/ui. Uma biblioteca central guarda a organização no PostgreSQL e os arquivos de áudio no servidor. O navegador mantém um cache e reproduz com Web Audio API. A execução padrão é local, sem contas na aplicação; a [publicação opcional na VPS](docs/deploy.md) usa HTTPS e uma senha compartilhada no backend.
 
 ## Executar localmente
 
@@ -28,6 +28,21 @@ pnpm start
 ```
 
 A versão compilada é servida pelo próprio FastAPI em uma única porta, `localhost:3000`. Os scripts Node em `scripts/python.ts` apenas iniciam o Python do ambiente `.venv`; não implementam um segundo backend.
+
+### Instalar como aplicativo (PWA)
+
+Use a versão compilada (`pnpm build` e `pnpm start`). No Chrome ou Edge, abra
+`http://localhost:3000` e escolha **Instalar Soundbard** no menu do navegador ou no
+ícone de instalação da barra de endereço. No Android, use **Instalar aplicativo**;
+no iPhone/iPad, abra no Safari e escolha **Compartilhar → Adicionar à Tela de Início**.
+A instalação abre a mesa em uma janela própria, sem a barra de navegação.
+
+O PWA exige HTTPS ou `localhost`; um IP da rede local com HTTP não oferece a mesma
+instalação nem service worker. Na versão publicada, use o endereço HTTPS. Instalar
+não transfere a biblioteca entre endereços e não substitui o servidor: importações
+e gravações continuam exigindo conexão com a API. O login mantém a proteção por senha.
+Os ícones derivam do favicon existente; `pnpm pwa:icons` os regenera com o Chromium
+do Playwright, sem acrescentar uma dependência de navegador ao build de produção.
 
 Na versão compilada, aguarde **“Pronto para offline”** para preparar a interface. Áudios importados ou carregados neste aparelho ficam no cache, conforme o espaço disponível. Sem servidor, é possível ler a biblioteca em cache e tocar esses arquivos; gravações persistentes exigem conexão. O cache pertence ao navegador, perfil e endereço, incluindo a porta.
 
@@ -69,7 +84,7 @@ Para um áudio já importado, use o botão **Editar** abaixo do pad e escolha **
 
 Após ouvir e conferir a seleção, use **Adicionar à biblioteca**: o Soundbard prepara o trecho escolhido e salva o arquivo em uma única ação. Alterar a seleção conserva a fonte carregada, portanto mudar o corte não exige baixar o vídeo novamente. O corte final usa o original retido, evitando usar o MP3 de prévia como uma etapa adicional de recodificação. Falhas exibem uma mensagem e permitem tentar novamente; não repetem downloads automaticamente.
 
-O FastAPI usa a biblioteca Python yt-dlp para consultar e baixar vídeos individuais; o FFmpeg corta e converte o resultado. O áudio é baixado antes do corte, portanto um intervalo curto ainda pode exigir o download do áudio completo. O yt-dlp usa o Node instalado como runtime JavaScript auxiliar quando necessário para o YouTube, sem criar outra API. O binário FFmpeg instalado no sistema tem preferência; na ausência dele, a dependência `imageio-ffmpeg` fornece um binário local. O processamento de áudio não exige outro backend Node nem arquivos do cache do Premium. O Docker fornecido atende ao PostgreSQL.
+O FastAPI usa a biblioteca Python yt-dlp para consultar e baixar vídeos individuais; o FFmpeg corta e converte o resultado. O áudio é baixado antes do corte, portanto um intervalo curto ainda pode exigir o download do áudio completo. O yt-dlp usa o Node instalado como runtime JavaScript auxiliar quando necessário para o YouTube, sem criar outra API. O binário FFmpeg instalado no sistema tem preferência; na ausência dele, a dependência `imageio-ffmpeg` fornece um binário local. O processamento de áudio não exige outro backend Node nem arquivos do cache do Premium. O Compose de desenvolvimento fornece PostgreSQL; o de produção inclui também a aplicação e o processamento de áudio.
 
 A preparação mostra progresso e pode ser cancelada. O resultado pronto permanece disponível até a importação confirmada, o cancelamento ou o fechamento do diálogo. Tarefas com erro têm seus arquivos temporários limpos; tarefas concluídas sem acesso expiram após uma hora. A biblioteca permanente fica separada dessas tarefas: metadados no PostgreSQL e áudios em `SOUNDBARD_DATA_DIR/audio`. Intervalos precisam respeitar a duração; arquivos enviados têm limite de 256 MB e vídeos precisam ser gravados, com até oito horas. Downloads têm limite de 512 MB. Playlists completas, vídeos privados e uso de contas/cookies não estão incluídos.
 
@@ -102,6 +117,7 @@ Para verificar também a versão compilada sem conexão:
 ```bash
 pnpm build
 pnpm exec playwright test --config playwright.production.config.ts
+pnpm exec playwright test --config playwright.auth.config.ts
 ```
 
 Os E2E reutilizam o PostgreSQL configurado em `DATABASE_URL` no ambiente ou no `.env`; inicie-o com `pnpm db:up`. Cada execução cria um schema `soundbard_e2e_<UUID>` e uma pasta de áudio temporária, removidos ao encerrar. O `search_path` usa somente esse schema. A aplicação de teste usa `127.0.0.1:3312` e a API interna `8312`; não é preciso parar o desenvolvimento em 3000. As portas podem ser alteradas com `SOUNDBARD_E2E_PORT` e `SOUNDBARD_E2E_API_PORT`.
@@ -112,6 +128,7 @@ As regras de qualidade usam Ultracite com Biome. `pnpm lint` verifica o projeto;
 
 ## Documentação
 
+- [Deploy na VPS Hostinger](docs/deploy.md)
 - [Escopo e critérios de aceitação](docs/design.md)
 - [Vocabulário do produto](GLOSSARY.md)
 - [Stack e execução local](docs/adr/0002-stack-tanstack-e-execucao-local.md)

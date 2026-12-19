@@ -15,6 +15,7 @@
     "lint:backend": "node scripts/python.ts -m ruff check backend scripts/e2e-database.py && node scripts/python.ts -m ruff format --check backend scripts/e2e-database.py",
     "lint:fix": "ultracite fix",
     "preview": "pnpm start",
+    "pwa:icons": "node scripts/pwa-icons.ts",
     "start": "node --env-file-if-exists=.env scripts/python.ts -m backend",
     "test": "vitest run",
     "test:backend": "node scripts/python.ts -m pytest",
