@@ -5,7 +5,7 @@ const origin = `http://127.0.0.1:${port}`;
 export default defineConfig({
   fullyParallel: false,
   testDir: "./e2e",
-  testIgnore: "**/offline.spec.ts",
+  testIgnore: ["**/offline.spec.ts", "**/login.spec.ts"],
   timeout: 60_000,
   use: {
     baseURL: origin,

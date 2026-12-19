@@ -1,0 +1,94 @@
+# Stack independente do Vitae; o Traefik existente usa network_mode: host.
+name: soundbard
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: soundbard_owner
+      POSTGRES_DB: soundbard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      SOUNDBARD_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?defina APP_DATABASE_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./deploy/init-db.sql:/docker-entrypoint-initdb.d/10-soundbard.sql:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U soundbard_owner -d soundbard" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    labels:
+      traefik.enable: "false"
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    image: soundbard:local
+    build: .
+    user: "10001:10001"
+    init: true
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      DATABASE_URL: postgresql://soundbard:${APP_DATABASE_PASSWORD:?defina APP_DATABASE_PASSWORD}@db:5432/soundbard
+      SOUNDBARD_DATA_DIR: /data
+      SOUNDBARD_ORIGIN: https://${APP_HOST:?defina APP_HOST}
+      SOUNDBARD_PASSWORD: ${SOUNDBARD_PASSWORD:?defina SOUNDBARD_PASSWORD}
+    volumes:
+      - audio:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, urllib.request; data=json.load(urllib.request.urlopen('http://127.0.0.1:3000/healthz', timeout=4)); assert data['status']=='ok' and data['ffmpeg']",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.soundbard.rule: Host(`${APP_HOST:?defina APP_HOST}`)
+      traefik.http.routers.soundbard.entrypoints: websecure
+      traefik.http.routers.soundbard.tls: "true"
+      traefik.http.routers.soundbard.tls.certresolver: letsencrypt
+      traefik.http.routers.soundbard.middlewares: soundbard-headers,soundbard-compress
+      traefik.http.routers.soundbard-login.rule: Host(`${APP_HOST:?defina APP_HOST}`) && Path(`/api/login`) && Method(`POST`)
+      traefik.http.routers.soundbard-login.entrypoints: websecure
+      traefik.http.routers.soundbard-login.tls: "true"
+      traefik.http.routers.soundbard-login.tls.certresolver: letsencrypt
+      traefik.http.routers.soundbard-login.service: soundbard
+      traefik.http.routers.soundbard-login.middlewares: soundbard-login-limit,soundbard-headers,soundbard-compress
+      traefik.http.middlewares.soundbard-login-limit.ratelimit.average: "5"
+      traefik.http.middlewares.soundbard-login-limit.ratelimit.period: 1m
+      traefik.http.middlewares.soundbard-login-limit.ratelimit.burst: "5"
+      traefik.http.services.soundbard.loadbalancer.server.port: "3000"
+      traefik.http.middlewares.soundbard-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.soundbard-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.soundbard-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.soundbard-headers.headers.referrerPolicy: no-referrer
+      traefik.http.middlewares.soundbard-compress.compress: "true"
+    mem_limit: 1g
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres:
+  audio:

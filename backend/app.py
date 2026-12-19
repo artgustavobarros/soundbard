@@ -8,11 +8,12 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.access import COOKIE, SESSION_SECONDS, PasswordAccess
 from backend.library_routes import router as library_router
 from backend.library_store import LibraryStore
 from backend.media import MediaService, ffmpeg_path, normalize_youtube_url
@@ -76,6 +77,7 @@ def create_app(
     database_url: str | None = None,
     data_dir: Path | None = None,
     origin: str | None = None,
+    password: str | None = None,
 ) -> FastAPI:
     local_origins = set(LOCAL_ORIGINS)
     allowed_hosts = ["localhost", "127.0.0.1", "[::1]"]
@@ -97,12 +99,14 @@ def create_app(
     application = FastAPI(title="Soundbard local", version="0.1.0", lifespan=lifespan)
     application.state.library_database_url = database_url
     application.state.library_data_dir = data_dir or Path(".data")
+    access = PasswordAccess(password) if password is not None else None
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     application.include_router(library_router)
 
     @application.middleware("http")
     async def local_requests(request: Request, call_next):
         is_api = request.url.path.startswith("/api/")
+        path = request.url.path
         origin = request.headers.get("origin")
         if is_api and origin is not None and origin not in local_origins:
             return JSONResponse(
@@ -110,9 +114,55 @@ def create_app(
                 status_code=403,
                 headers={"Cache-Control": "no-store"},
             )
+        if access is not None and not access.authenticated(request):
+            if is_api and path != "/api/login":
+                return JSONResponse(
+                    {"detail": "Acesse com a senha do Soundbard."},
+                    status_code=401,
+                    headers={"Cache-Control": "no-store"},
+                )
+            public_file = path in {
+                "/entrar",
+                "/sw.js",
+                "/index.html",
+                "/_shell.html",
+                "/favicon-monochrome.svg",
+                "/manifest.webmanifest",
+                "/healthz",
+            } or path.startswith(("/assets/", "/icons/"))
+            if not is_api and not public_file:
+                return RedirectResponse(
+                    "/entrar", status_code=303, headers={"Cache-Control": "no-store"}
+                )
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store" if is_api else "no-cache"
+        response.headers["Cache-Control"] = (
+            "no-store" if is_api or path == "/entrar" else "no-cache"
+        )
+        # O service worker usa esta marca para não sequestrar outro app na mesma origem.
+        response.headers["X-Soundbard"] = "1"
         return response
+
+    @application.post("/api/login", status_code=204)
+    def login(request: Request, password: Annotated[str, Form(max_length=1024)]):
+        if access is None:
+            raise HTTPException(404, "Acesso por senha não configurado.")
+        if not access.check_password(password):
+            raise HTTPException(401, "Senha incorreta.")
+        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+        response.set_cookie(
+            COOKIE,
+            access.issue(),
+            max_age=SESSION_SECONDS,
+            httponly=True,
+            secure=request.url.scheme == "https" or bool(origin and origin.startswith("https://")),
+            samesite="strict",
+            path="/",
+        )
+        return response
+
+    @application.get("/healthz", include_in_schema=False)
+    def readiness():
+        return {"status": "ok", "ffmpeg": Path(ffmpeg_path()).is_file()}
 
     @application.exception_handler(ValueError)
     async def invalid_input(_request: Request, error: ValueError):
@@ -227,4 +277,5 @@ app = create_app(
     database_url=os.environ.get("DATABASE_URL") or None,
     data_dir=Path(os.environ.get("SOUNDBARD_DATA_DIR", ".data")),
     origin=os.environ.get("SOUNDBARD_ORIGIN") or None,
+    password=os.environ.get("SOUNDBARD_PASSWORD") or None,
 )
