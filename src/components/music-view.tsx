@@ -296,6 +296,7 @@ export function PlaylistDetail({
         <label className="flex cursor-pointer items-center gap-2">
           <input
             checked={playlist.shuffle}
+            disabled={Boolean(busy)}
             onChange={shuffle}
             type="checkbox"
           />
@@ -303,7 +304,12 @@ export function PlaylistDetail({
         </label>
         <label className="flex items-center gap-2">
           Repetição
-          <select onChange={repeat} value={playlist.repeat}>
+          <select
+            aria-label="Repetição da playlist"
+            disabled={Boolean(busy)}
+            onChange={repeat}
+            value={playlist.repeat}
+          >
             <option value="off">Sem repetição</option>
             <option value="one">Repetir atual</option>
             <option value="all">Repetir playlist</option>
@@ -311,10 +317,16 @@ export function PlaylistDetail({
         </label>
       </div>
       <div className="border-border divide-border divide-y border-t">
-        {playlist.soundIds.map((soundId) => {
+        {playlist.soundIds.map((soundId, index) => {
           const sound = soundById.get(soundId);
           return sound ? (
-            <SoundRow key={sound.id} sound={sound} state={state} />
+            <SoundRow
+              index={index}
+              key={sound.id}
+              playlist={playlist}
+              sound={sound}
+              state={state}
+            />
           ) : null;
         })}
       </div>
